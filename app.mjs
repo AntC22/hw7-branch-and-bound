@@ -1,15 +1,16 @@
 import {
   Search,
   assignment,
-  rowsFor,
-  vertices,
-  feasible,
+  boundLabel,
   fractional,
   pair,
   number,
   variable,
   branchText,
 } from "./solver.mjs";
+
+import { connectEditor } from "./editor.mjs";
+import { drawPlot } from "./plot.mjs";
 
 const byId = (id) => document.getElementById(id);
 const drawings = {
@@ -61,69 +62,49 @@ byId("legend").innerHTML = Object.keys(labels)
   .map(badge)
   .join("");
 
-function drawPlot() {
-  const rows = rowsFor(assignment, []);
-  const corners = vertices(rows);
-  const center = corners.reduce(
-    (c, p) => c.map((v, i) => v + p[i] / corners.length),
-    [0, 0],
-  );
-  corners.sort(
-    (a, b) =>
-      Math.atan2(a[1] - center[1], a[0] - center[0]) -
-      Math.atan2(b[1] - center[1], b[0] - center[0]),
-  );
-  const X = (x) => 30 + 30 * x,
-    Y = (y) => 145 - 20 * y;
-  let svg =
-    '<defs><clipPath id="axes"><rect x="30" y="15" width="217" height="130"/></clipPath></defs>';
-  for (let i = 0; i <= 7; i++)
-    svg += '<path d="M' + X(i) + ' 15V145" stroke="#395b49"/>';
-  for (let i = 0; i <= 6; i++)
-    svg += '<path d="M30 ' + Y(i) + 'H247" stroke="#395b49"/>';
-  svg +=
-    '<polygon fill="#64865b" fill-opacity=".78" points="' +
-    corners.map(([x, y]) => X(x) + "," + Y(y)).join(" ") +
-    '"/>';
-  for (const [i, [a, b, c]] of assignment.constraints.entries()) {
-    svg +=
-      '<line clip-path="url(#axes)" x1="30" y1="' +
-      Y(c / b) +
-      '" x2="' +
-      X(8) +
-      '" y2="' +
-      Y((c - 8 * a) / b) +
-      '" stroke="' +
-      ["#d9efb2", "#efbd77"][i] +
-      '" stroke-width="2"/>';
-  }
-  for (let x = 0; x <= 7; x++)
-    for (let y = 0; y <= 6; y++)
-      if (feasible([x, y], rows))
-        svg +=
-          '<circle cx="' +
-          X(x) +
-          '" cy="' +
-          Y(y) +
-          '" r="2.15" fill="#e6f2c9"/>';
-  svg +=
-    '<path d="M30 13v132h220" stroke="#b6cbb1" fill="none"/><g fill="#d9e9d5" font-family="sans-serif" font-size="11">';
-  for (const i of [2, 4, 6])
-    svg +=
-      '<text text-anchor="middle" x="' +
-      X(i) +
-      '" y="161">' +
-      i +
-      '</text><text text-anchor="end" x="22" y="' +
-      (Y(i) + 4) +
-      '">' +
-      i +
-      "</text>";
-  byId("plot").innerHTML =
-    svg +
-    '<text x="18" y="158">0</text></g><g fill="#e5efdc" font-style="italic" font-size="15"><text x="251" y="150">x₁</text><text x="12" y="17">x₂</text></g>';
+function expression(coefficients) {
+  let out = "";
+  coefficients.forEach((c, i) => {
+    if (c === 0) return;
+    const sign = out ? (c < 0 ? " − " : " + ") : c < 0 ? "−" : "";
+    out += sign + (Math.abs(c) === 1 ? "" : Math.abs(c)) + variable(i);
+  });
+  return out || "0";
 }
-drawPlot();
+
+function drawModel(model) {
+  byId("objective-sense").textContent =
+    model.sense === "min" ? "Minimize" : "Maximize";
+  byId("objective").textContent = "z = " + expression(model.objective);
+  const equations = byId("equations");
+  equations.replaceChildren();
+  const lines = model.constraints.map(
+    ([a, b, c, op = "≤"]) => expression([a, b]) + " " + op + " " + c,
+  );
+  const bounds = model.bounds.map(([lo, hi], i) => {
+    const v = variable(i);
+    if (lo === null && hi === null) return v + " free";
+    if (lo === null) return v + " ≤ " + hi;
+    if (hi === null) return v + " ≥ " + lo;
+    return lo + " ≤ " + v + " ≤ " + hi;
+  });
+  if (model.bounds.every(([lo, hi]) => lo === 0 && hi === null))
+    lines.push("x₁, x₂ ≥ 0");
+  else lines.push(...bounds);
+  lines.push("x₁, x₂ ∈ ℤ");
+  for (const line of lines) {
+    const item = document.createElement("div");
+    item.textContent = line;
+    equations.append(item);
+  }
+  try {
+    drawPlot(model);
+  } catch {
+    byId("plot").replaceChildren();
+    document.querySelector(".formulation figcaption").textContent =
+      "Plot unavailable at this numerical scale.";
+  }
+}
 
 let search = new Search(),
   selected = 0,
@@ -209,7 +190,9 @@ function drawTree(follow = false) {
       badge(node.status) +
       "<small>" +
       lpLine +
-      "</small><small>Upper bound " +
+      "</small><small>" +
+      boundLabel(search.model) +
+      " " +
       (lp?.point ? number(lp.bound) : "—") +
       "</small></button>"
     );
@@ -255,7 +238,7 @@ function drawDetail() {
       "LP solution",
       lp?.point ? pair(lp.point) : (lp?.status ?? "Awaiting solve"),
     ],
-    ["Upper bound", lp?.point ? number(lp.bound) : "—"],
+    [boundLabel(search.model), lp?.point ? number(lp.bound) : "—"],
     [
       "Fractional variables",
       lp?.point ? fractional(lp.point).map(variable).join(", ") || "None" : "—",
@@ -374,13 +357,16 @@ byId("pause").onclick = () => {
   paused = true;
   render();
 };
-byId("reset").onclick = () => {
+function resetSearch(model) {
   stopTimer();
-  search = new Search();
+  search = new Search(model);
   selected = 0;
   paused = false;
   zoom = 1;
   render(true);
+}
+byId("reset").onclick = () => {
+  resetSearch(search.model);
   byId("announce").textContent = "Search reset.";
   byId("next").focus();
 };
@@ -400,5 +386,22 @@ for (const [id, delta] of [
     zoom = Number((zoom + delta).toFixed(1));
     drawTree(true);
   };
+connectEditor(
+  () => search.model,
+  () => {
+    if (timer !== null) {
+      stopTimer();
+      paused = true;
+      render();
+    }
+  },
+  (model) => {
+    resetSearch(model);
+    drawModel(model);
+    byId("announce").textContent =
+      "Problem applied. Start the solver to explore the new root.";
+  },
+);
+drawModel(assignment);
 new ResizeObserver(() => drawTree()).observe(byId("viewport"));
 render();

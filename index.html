@@ -41,15 +41,20 @@
 
       <section class="formulation" aria-labelledby="model-title">
         <div class="model">
-          <h2 id="model-title">Problem formulation</h2>
+          <div class="model-heading">
+            <h2 id="model-title">Problem formulation</h2>
+            <button type="button" id="edit" aria-haspopup="dialog">
+              Edit problem
+            </button>
+          </div>
           <div class="formula-grid">
             <div>
-              <div class="cap">Maximize</div>
-              <div class="objective math">z = 8x₁ + 11x₂</div>
+              <div class="cap" id="objective-sense">Maximize</div>
+              <div class="objective math" id="objective">z = 8x₁ + 11x₂</div>
             </div>
             <div>
               <div class="cap">Subject to</div>
-              <div class="equations math">
+              <div class="equations math" id="equations">
                 5x₁ + 7x₂ ≤ 40<br />4x₁ + 2x₂ ≤ 24<br /><span
                   >x₁, x₂ ≥ 0, &nbsp; x₁, x₂ ∈ ℤ</span
                 >
@@ -75,6 +80,79 @@
         </figure>
       </section>
 
+      <dialog id="editor" aria-labelledby="editor-title">
+        <form id="model-form">
+          <div class="editor-heading">
+            <h2 id="editor-title">Edit problem</h2>
+            <button type="button" id="cancel-edit">Cancel</button>
+          </div>
+          <fieldset>
+            <legend>Objective</legend>
+            <div class="objective-fields">
+              <label
+                >Direction<select id="sense">
+                  <option value="max">Maximize</option>
+                  <option value="min">Minimize</option>
+                </select></label
+              >
+              <label
+                >x₁ coefficient<input id="c1" type="number" step="any" required
+              /></label>
+              <label
+                >x₂ coefficient<input id="c2" type="number" step="any" required
+              /></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Constraints</legend>
+            <div id="constraint-fields"></div>
+            <button type="button" id="add-row">Add constraint</button>
+          </fieldset>
+          <fieldset>
+            <legend>Variable bounds</legend>
+            <p>
+              Both variables are integers. Leave a bound blank for no limit in
+              that direction.
+            </p>
+            <div class="bound-fields">
+              <label
+                >x₁ lower<input
+                  id="lo1"
+                  type="number"
+                  step="any"
+                  placeholder="−∞"
+              /></label>
+              <label
+                >x₁ upper<input
+                  id="hi1"
+                  type="number"
+                  step="any"
+                  placeholder="+∞"
+              /></label>
+              <label
+                >x₂ lower<input
+                  id="lo2"
+                  type="number"
+                  step="any"
+                  placeholder="−∞"
+              /></label>
+              <label
+                >x₂ upper<input
+                  id="hi2"
+                  type="number"
+                  step="any"
+                  placeholder="+∞"
+              /></label>
+            </div>
+          </fieldset>
+          <p id="editor-error" role="alert"></p>
+          <div class="editor-actions">
+            <button type="button" id="load-hw">Load HW7 example</button>
+            <button type="submit" class="apply">Apply problem</button>
+          </div>
+        </form>
+      </dialog>
+
       <section id="workspace" aria-labelledby="workspace-title">
         <div class="workspace-head">
           <h2 id="workspace-title">Solver workspace</h2>
@@ -90,9 +168,11 @@
               </p>
               <b>Pruning &amp; tolerance</b>
               <p>
-                Close infeasible nodes and nodes with an LP bound at most the
-                incumbent + 10⁻⁸. Integrality uses the same absolute tolerance.
-                Values on screen are rounded to four decimal places.
+                Close infeasible nodes and nodes whose LP bound cannot improve
+                the incumbent within 10⁻⁸. Maximization uses an upper bound;
+                minimization uses a lower bound. Integrality uses the same
+                tolerance. LP results are rounded to four decimal places. The
+                interactive tree stops at 2,001 nodes with an unresolved result.
               </p>
             </div>
           </details>

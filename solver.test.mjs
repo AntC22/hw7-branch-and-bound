@@ -128,3 +128,124 @@ test("an unbounded feasible set can have a finite maximum", () => {
   assert.equal(lp.status, "optimal");
   assert.equal(lp.bound, 2);
 });
+
+test("minimization uses a lower bound, updates incumbents downward and prunes correctly", () => {
+  const model = { ...assignment, sense: "min", objective: [-8, -11] };
+  const s = run(model);
+  assert.equal(s.phase, "complete");
+  assert.deepEqual(s.incumbent.point, [1, 5]);
+  assert.deepEqual(
+    s.nodes.filter((n) => n.status === "integer").map((n) => n.lp.bound),
+    [-62, -63],
+  );
+  assert.ok(s.nodes.some((n) => n.status === "bound"));
+  assert.ok(s.nodes[0].lp.bound < -63);
+  assert.ok(s.history.some((e) => e.message.includes("lower bound")));
+});
+
+test("negative bounds, equality, ≥ rows, free coordinates and fractional endpoints", () => {
+  const model = {
+    sense: "min",
+    objective: [1, 2],
+    bounds: [
+      [-5.5, 3.5],
+      [null, null],
+    ],
+    constraints: [
+      [1, 1, -2, "="],
+      [0, 1, -1.5, "≥"],
+    ],
+  };
+  const s = run(model);
+  assert.deepEqual(s.incumbent.point, [-1, -1]);
+  assert.equal(s.incumbent.value, -3);
+  assert.equal(
+    run({
+      ...model,
+      bounds: [
+        [0.2, 0.8],
+        [null, null],
+      ],
+    }).incumbent,
+    null,
+  );
+  assert.equal(
+    relaxation({
+      sense: "min",
+      objective: [1, 0],
+      bounds: [
+        [null, null],
+        [null, null],
+      ],
+      constraints: [],
+    }).status,
+    "unbounded",
+  );
+  assert.equal(
+    relaxation({
+      sense: "min",
+      objective: [1, 0],
+      bounds: [
+        [null, null],
+        [null, null],
+      ],
+      constraints: [[1, 0, -5, "≥"]],
+    }).bound,
+    -5,
+  );
+  assert.equal(
+    relaxation({
+      sense: "max",
+      objective: [0, 0],
+      bounds: [
+        [null, null],
+        [null, null],
+      ],
+      constraints: [],
+    }).bound,
+    0,
+  );
+});
+
+test("custom models match exhaustive enumeration across both senses and all relations", () => {
+  let seed = 4837;
+  function integer(lo, hi) {
+    seed = (1664525 * seed + 1013904223) >>> 0;
+    return lo + (seed % (hi - lo + 1));
+  }
+  for (let n = 0; n < 150; n++) {
+    const model = {
+      sense: n % 2 ? "min" : "max",
+      bounds: [
+        [-3.5, 4],
+        [-4, 3.5],
+      ],
+      objective: [integer(-3, 3), integer(-4, 4)],
+      constraints: Array.from({ length: integer(0, 4) }, () => [
+        integer(-3, 3),
+        integer(-3, 3),
+        integer(-7, 7),
+        ["≤", "≥", "="][integer(0, 2)],
+      ]),
+    };
+    const values = [];
+    for (let x = -3; x <= 4; x++)
+      for (let y = -4; y <= 3; y++)
+        if (
+          model.constraints.every(([a, b, c, op]) => {
+            const lhs = a * x + b * y;
+            return op === "≤" ? lhs <= c : op === "≥" ? lhs >= c : lhs === c;
+          })
+        )
+          values.push(model.objective[0] * x + model.objective[1] * y);
+    const s = run(model);
+    assert.equal(s.phase, "complete", JSON.stringify(model));
+    assert.ok(
+      (s.incumbent?.value ?? null) ===
+        (values.length
+          ? (model.sense === "min" ? Math.min : Math.max)(...values)
+          : null),
+      JSON.stringify(model),
+    );
+  }
+});

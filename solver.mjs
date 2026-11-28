@@ -1,5 +1,10 @@
 export const EPS = 1e-8;
 export const assignment = {
+  sense: "max",
+  bounds: [
+    [0, null],
+    [0, null],
+  ],
   objective: [8, 11],
   constraints: [
     [5, 7, 40],
@@ -20,29 +25,43 @@ export const fractional = (point) =>
     .map((value, i) => i)
     .filter((i) => Math.abs(point[i] - Math.round(point[i])) > EPS);
 
-export function rowsFor(model, cuts) {
-  return [
-    ...model.constraints,
-    [-1, 0, 0],
-    [0, -1, 0],
-    ...cuts.map((cut) => {
-      const sign = cut.op === "≤" ? 1 : -1;
-      return [
-        cut.index === 0 ? sign : 0,
-        cut.index === 1 ? sign : 0,
-        sign * cut.value,
-      ];
-    }),
-  ];
+export const boundLabel = (model) =>
+  model.sense === "min" ? "Lower bound" : "Upper bound";
+const orientation = (model) => (model.sense === "min" ? -1 : 1);
+
+// A three-entry row is the original ≤ form. An optional fourth entry preserves
+// the user's relation for display. All geometry below uses a·x ≤ b.
+export function rowsFor(model, cuts = []) {
+  const rows = [];
+  for (const [a, b, rhs, op = "≤"] of model.constraints) {
+    if (op !== "≥") rows.push([a, b, rhs]);
+    if (op !== "≤") rows.push([-a, -b, -rhs]);
+  }
+  const bounds = model.bounds ?? assignment.bounds;
+  bounds.forEach(([lower, upper], i) => {
+    if (lower !== null) rows.push([i === 0 ? -1 : 0, i === 1 ? -1 : 0, -lower]);
+    if (upper !== null) rows.push([i === 0 ? 1 : 0, i === 1 ? 1 : 0, upper]);
+  });
+  for (const cut of cuts) {
+    const sign = cut.op === "≤" ? 1 : -1;
+    rows.push([
+      cut.index === 0 ? sign : 0,
+      cut.index === 1 ? sign : 0,
+      sign * cut.value,
+    ]);
+  }
+  return rows.map(([a, b, c]) => {
+    const scale = Math.max(Math.abs(a), Math.abs(b)) || 1;
+    return [a / scale, b / scale, c / scale];
+  });
 }
 
-// Nonnegativity makes every nonempty feasible polyhedron pointed in this model.
-export function vertices(rows) {
+export function vertices(rows, boundaries = rows) {
   const points = [];
-  for (const [i, [a, b, c]] of rows.entries()) {
-    for (const [d, e, f] of rows.slice(i + 1)) {
+  for (const [i, [a, b, c]] of boundaries.entries()) {
+    for (const [d, e, f] of boundaries.slice(i + 1)) {
       const det = a * e - b * d;
-      if (Math.abs(det) <= EPS) continue;
+      if (det === 0) continue;
       const point = [(c * e - b * f) / det, (a * f - c * d) / det];
       if (!point.every(Number.isFinite))
         throw new Error("Numerical overflow in LP intersection.");
@@ -56,27 +75,47 @@ export function vertices(rows) {
   return points;
 }
 
+// Intersect with the coordinate axes to obtain representatives for feasible sets
+// without corners (a line, strip, half-plane, or the entire plane). These axes
+// generate candidates only; they never constrain the problem.
+export const candidates = (rows) =>
+  vertices(rows, [...rows, [1, 0, 0], [0, 1, 0]]);
+
 export function relaxation(model, cuts = []) {
   const rows = rowsFor(model, cuts);
   if (
     model.objective.length !== 2 ||
     !model.objective.every(Number.isFinite) ||
-    rows.some((row) => row.length !== 3 || !row.every(Number.isFinite))
-  ) {
+    rows.some((row) => !row.every(Number.isFinite))
+  )
     throw new Error("Expected finite coefficients for a two-variable model.");
-  }
-  const points = vertices(rows);
+  const points = candidates(rows);
   if (!points.length) return { status: "infeasible" };
-  // An improving ray can be normalized to dx + dy = 1 because dx,dy ≥ 0.
-  const directions = vertices([
-    ...rows.map(([a, b]) => [a, b, 0]),
-    [1, 1, 1],
-    [-1, -1, -1],
-  ]);
-  if (directions.some((d) => dot(model.objective, d) > EPS))
-    return { status: "unbounded" };
+
+  // In 2D an improving direction lies on a cone boundary, or along the
+  // improving objective direction itself (including a half-plane or full plane).
+  const sign = orientation(model);
+  const rays = [model.objective.map((c) => sign * c)];
+  for (const [a, b] of rows) rays.push([b, -a], [-b, a]);
+  const positiveDot = (a, b, p) => {
+    const u = a * p[0],
+      v = b * p[1];
+    return u + v > 8 * Number.EPSILON * (Math.abs(u) + Math.abs(v));
+  };
+  for (const ray of rays) {
+    const scale = Math.max(...ray.map(Math.abs));
+    if (scale === 0) continue;
+    const dir = ray.map((v) => v / scale);
+    if (
+      positiveDot(sign * model.objective[0], sign * model.objective[1], dir) &&
+      rows.every(([a, b]) => !positiveDot(a, b, dir))
+    )
+      return { status: "unbounded" };
+  }
   const point = points.reduce((best, p) =>
-    dot(model.objective, p) > dot(model.objective, best) ? p : best,
+    sign * dot(model.objective, p) > sign * dot(model.objective, best)
+      ? p
+      : best,
   );
   const bound = dot(model.objective, point);
   if (!Number.isFinite(bound))
@@ -94,7 +133,7 @@ function pending(id, parent, cuts) {
     children: [],
     reason:
       parent === null
-        ? "The root contains the original constraints. Start the solver to find its LP upper bound."
+        ? "The root contains the original constraints. Start the solver to find its LP bound."
         : "Waiting for its turn in the breadth-first queue.",
   };
 }
@@ -169,7 +208,9 @@ export class Search {
           "Solve relaxation",
           "The LP reaches " +
             pair(node.lp.point) +
-            " with upper bound " +
+            " with " +
+            boundLabel(this.model).toLowerCase() +
+            " " +
             number(node.lp.bound) +
             ". " +
             (f.length
@@ -204,12 +245,17 @@ export class Search {
       );
       return;
     }
-    if (this.incumbent && lp.bound <= this.incumbent.value + EPS) {
+    if (
+      this.incumbent &&
+      orientation(this.model) * (lp.bound - this.incumbent.value) <= EPS
+    ) {
       node.status = "bound";
       this.record(
         node,
         "Prune by bound",
-        "The LP upper bound " +
+        "The LP " +
+          boundLabel(this.model).toLowerCase() +
+          " " +
           number(lp.bound) +
           " cannot improve the incumbent of " +
           number(this.incumbent.value) +
@@ -240,6 +286,13 @@ export class Search {
           " is integer-feasible and attains the LP bound. The new incumbent is " +
           number(value) +
           ".",
+      );
+      return;
+    }
+    if (this.nodes.length + 2 > 2001) {
+      this.stop(
+        node,
+        "The interactive tree reached its 2,001-node limit. The integer result is unresolved.",
       );
       return;
     }
