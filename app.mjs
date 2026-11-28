@@ -7,10 +7,10 @@ import {
   number,
   variable,
   branchText,
-} from "./solver.mjs";
+} from "./solver.mjs?v=2";
 
-import { connectEditor } from "./editor.mjs";
-import { drawPlot } from "./plot.mjs";
+import { connectEditor } from "./editor.mjs?v=2";
+import { drawPlot } from "./plot.mjs?v=2";
 
 const byId = (id) => document.getElementById(id);
 const drawings = {

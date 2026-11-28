@@ -1,4 +1,4 @@
-import { assignment, variable } from "./solver.mjs";
+import { assignment, variable } from "./solver.mjs?v=2";
 
 const id = (name) => document.getElementById(name);
 const list = id("constraint-fields");

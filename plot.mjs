@@ -1,4 +1,4 @@
-import { candidates, rowsFor, vertices, feasible } from "./solver.mjs";
+import { candidates, rowsFor, vertices, feasible } from "./solver.mjs?v=2";
 
 // A display window only. Its four boundaries never enter a node's relaxation.
 function axis(values) {
