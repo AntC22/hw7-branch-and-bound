@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#153e32" />
+    <title>Branch &amp; Bound · Optimization Lab</title>
+    <meta
+      name="description"
+      content="Step through a two-variable integer program, inspect each LP relaxation, and follow the proof of optimality."
+    />
+    <link rel="icon" href="./mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./app.mjs"></script>
+  </head>
+  <body>
+    <a class="skip" href="#workspace">Skip to solver</a>
+    <header>
+      <div class="shell mast">
+        <div class="brand">
+          <img src="./mark.svg" width="32" height="32" alt="" />Optimization Lab
+        </div>
+        <a
+          class="course"
+          href="https://hcharkhgard.github.io/foundations-of-optimization/"
+          >Course toolkit <span data-icon="external"></span
+        ></a>
+      </div>
+    </header>
+    <main class="shell">
+      <div class="intro">
+        <div class="breadcrumb">
+          Foundations of Optimization <span>/</span> HW 7
+        </div>
+        <h1>Branch <em>&amp;</em> Bound</h1>
+        <p>
+          Explore an integer program one relaxation, branch, and pruning
+          decision at a time.
+        </p>
+      </div>
+
+      <section class="formulation" aria-labelledby="model-title">
+        <div class="model">
+          <h2 id="model-title">Problem formulation</h2>
+          <div class="formula-grid">
+            <div>
+              <div class="cap">Maximize</div>
+              <div class="objective math">z = 8x₁ + 11x₂</div>
+            </div>
+            <div>
+              <div class="cap">Subject to</div>
+              <div class="equations math">
+                5x₁ + 7x₂ ≤ 40<br />4x₁ + 2x₂ ≤ 24<br /><span
+                  >x₁, x₂ ≥ 0, &nbsp; x₁, x₂ ∈ ℤ</span
+                >
+              </div>
+            </div>
+          </div>
+          <p class="lp-note">
+            <span data-icon="info"></span>The LP relaxation lets both variables
+            take fractional values.
+          </p>
+        </div>
+        <figure>
+          <svg
+            id="plot"
+            viewBox="0 0 270 170"
+            role="img"
+            aria-label="Feasible region of the original relaxation and its integer lattice points"
+          ></svg>
+          <figcaption>
+            <span class="swatch"></span>Feasible region
+            <span class="point"></span>Integer point
+          </figcaption>
+        </figure>
+      </section>
+
+      <section id="workspace" aria-labelledby="workspace-title">
+        <div class="workspace-head">
+          <h2 id="workspace-title">Solver workspace</h2>
+          <details id="rules">
+            <summary><span data-icon="book"></span> Solver rules</summary>
+            <div>
+              <b>Node selection</b>
+              <p>Visit nodes breadth-first, in creation order.</p>
+              <b>Branching</b>
+              <p>
+                Split the first fractional variable in x₁, x₂ order. Visit the
+                floor branch first.
+              </p>
+              <b>Pruning &amp; tolerance</b>
+              <p>
+                Close infeasible nodes and nodes with an LP bound at most the
+                incumbent + 10⁻⁸. Integrality uses the same absolute tolerance.
+                Values on screen are rounded to four decimal places.
+              </p>
+            </div>
+          </details>
+        </div>
+        <div class="toolbar">
+          <div class="controls">
+            <button class="primary" id="next"></button
+            ><button id="auto"><span data-icon="auto"></span>Auto Run</button
+            ><button id="pause"><span data-icon="pause"></span>Pause</button
+            ><button class="reset" id="reset">
+              <span data-icon="reset"></span>Reset
+            </button>
+          </div>
+          <div class="runstate"><i></i><span id="phase"></span></div>
+        </div>
+        <div class="stats">
+          <div>
+            <span>Nodes generated</span><strong id="generated"></strong>
+          </div>
+          <div>
+            <span>LP relaxations solved</span><strong id="solved"></strong>
+          </div>
+          <div><span>Incumbent</span><strong id="incumbent"></strong></div>
+        </div>
+        <div id="result" hidden role="status"></div>
+        <div class="panels">
+          <section class="panel tree-panel" aria-labelledby="tree-title">
+            <div class="panel-head">
+              <h3 id="tree-title"><span data-icon="tree"></span>Search tree</h3>
+              <div class="zoom">
+                <button id="less" aria-label="Zoom out">−</button
+                ><output id="zoom"></output
+                ><button id="more" aria-label="Zoom in">+</button>
+              </div>
+            </div>
+            <div
+              id="viewport"
+              tabindex="0"
+              role="region"
+              aria-label="Search tree. Scroll to pan. Select a node for details."
+            >
+              <div id="sizer"><div id="canvas"></div></div>
+            </div>
+            <div
+              class="legend"
+              id="legend"
+              aria-label="Node status legend"
+            ></div>
+          </section>
+          <aside class="panel inspector">
+            <div class="panel-head">
+              <h3><span data-icon="inspect"></span>Node details</h3>
+            </div>
+            <div id="detail"></div>
+          </aside>
+        </div>
+        <section class="panel log">
+          <div class="panel-head">
+            <h3><span data-icon="log"></span>Step log</h3>
+            <span id="steps"></span>
+          </div>
+          <ol id="log"></ol>
+        </section>
+      </section>
+    </main>
+    <footer>
+      <div class="shell">
+        Foundations of Optimization <span>HW 7 · Integer programming</span>
+      </div>
+    </footer>
+    <div class="sr" id="announce" aria-live="polite"></div>
+  </body>
+</html>
