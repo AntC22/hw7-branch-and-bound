@@ -1,3 +1,5 @@
+import { phase1 } from "./vendor/yalps-simplex.mjs";
+
 export const EPS = 1e-8;
 export const assignment = {
   sense: "max",
@@ -13,13 +15,14 @@ export const assignment = {
 };
 
 export const number = (value) => Number(value.toFixed(4)).toString();
-export const variable = (index) => ["x₁", "x₂"][index];
+export const variable = (index) =>
+  "x" + String(index + 1).replace(/\d/g, (digit) => "₀₁₂₃₄₅₆₇₈₉"[digit]);
 export const pair = (point) => "(" + point.map(number).join(", ") + ")";
 export const branchText = (cut) =>
   variable(cut.index) + " " + cut.op + " " + cut.value;
-const dot = ([a, b], [x, y]) => a * x + b * y;
+const dot = (row, point) => point.reduce((sum, x, i) => sum + row[i] * x, 0);
 export const feasible = (point, rows) =>
-  rows.every((row) => dot(row, point) <= row[2] + EPS);
+  rows.every((row) => dot(row, point) <= row[point.length] + EPS);
 export const fractional = (point) =>
   point
     .map((value, i) => i)
@@ -29,98 +32,99 @@ export const boundLabel = (model) =>
   model.sense === "min" ? "Lower bound" : "Upper bound";
 const orientation = (model) => (model.sense === "min" ? -1 : 1);
 
-// A three-entry row is the original ≤ form. An optional fourth entry preserves
-// the user's relation for display. All geometry below uses a·x ≤ b.
+// Rows store one coefficient per variable, the RHS, and an optional relation.
 export function rowsFor(model, cuts = []) {
+  const n = model.objective.length;
   const rows = [];
-  for (const [a, b, rhs, op = "≤"] of model.constraints) {
-    if (op !== "≥") rows.push([a, b, rhs]);
-    if (op !== "≤") rows.push([-a, -b, -rhs]);
+  function axisBound(index, sign, endpoint) {
+    const coefficients = Array(n).fill(0);
+    coefficients[index] = sign;
+    rows.push([...coefficients, sign * endpoint]);
   }
-  const bounds = model.bounds ?? assignment.bounds;
-  bounds.forEach(([lower, upper], i) => {
-    if (lower !== null) rows.push([i === 0 ? -1 : 0, i === 1 ? -1 : 0, -lower]);
-    if (upper !== null) rows.push([i === 0 ? 1 : 0, i === 1 ? 1 : 0, upper]);
+  for (const constraint of model.constraints) {
+    const row = constraint.slice(0, n + 1);
+    const op = constraint[n + 1] ?? "≤";
+    if (row.length !== n + 1 || !["≤", "≥", "="].includes(op))
+      throw new Error("Every constraint must match the number of variables.");
+    if (op !== "≥") rows.push(row);
+    if (op !== "≤") rows.push(row.map((value) => -value));
+  }
+  const bounds = model.bounds ?? model.objective.map(() => [0, null]);
+  if (bounds.length !== n) throw new Error("Missing variable bounds.");
+  bounds.forEach(([lo, hi], i) => {
+    if (lo !== null) axisBound(i, -1, lo);
+    if (hi !== null) axisBound(i, 1, hi);
   });
-  for (const cut of cuts) {
-    const sign = cut.op === "≤" ? 1 : -1;
-    rows.push([
-      cut.index === 0 ? sign : 0,
-      cut.index === 1 ? sign : 0,
-      sign * cut.value,
-    ]);
-  }
-  return rows.map(([a, b, c]) => {
-    const scale = Math.max(Math.abs(a), Math.abs(b)) || 1;
-    return [a / scale, b / scale, c / scale];
+  for (const cut of cuts)
+    axisBound(cut.index, cut.op === "≤" ? 1 : -1, cut.value);
+  return rows.map((row) => {
+    const scale = Math.max(...row.slice(0, n).map(Math.abs)) || 1;
+    return row.map((value) => value / scale);
   });
 }
-
-export function vertices(rows, boundaries = rows) {
-  const points = [];
-  for (const [i, [a, b, c]] of boundaries.entries()) {
-    for (const [d, e, f] of boundaries.slice(i + 1)) {
-      const det = a * e - b * d;
-      if (det === 0) continue;
-      const point = [(c * e - b * f) / det, (a * f - c * d) / det];
-      if (!point.every(Number.isFinite))
-        throw new Error("Numerical overflow in LP intersection.");
-      if (
-        feasible(point, rows) &&
-        !points.some((p) => p.every((v, j) => Math.abs(v - point[j]) <= EPS))
-      )
-        points.push(point);
-    }
-  }
-  return points;
-}
-
-// Intersect with the coordinate axes to obtain representatives for feasible sets
-// without corners (a line, strip, half-plane, or the entire plane). These axes
-// generate candidates only; they never constrain the problem.
-export const candidates = (rows) =>
-  vertices(rows, [...rows, [1, 0, 0], [0, 1, 0]]);
 
 export function relaxation(model, cuts = []) {
   const rows = rowsFor(model, cuts);
+  const n = model.objective.length;
   if (
-    model.objective.length !== 2 ||
+    !n ||
     !model.objective.every(Number.isFinite) ||
     rows.some((row) => !row.every(Number.isFinite))
   )
-    throw new Error("Expected finite coefficients for a two-variable model.");
-  const points = candidates(rows);
-  if (!points.length) return { status: "infeasible" };
-
-  // In 2D an improving direction lies on a cone boundary, or along the
-  // improving objective direction itself (including a half-plane or full plane).
-  const sign = orientation(model);
-  const rays = [model.objective.map((c) => sign * c)];
-  for (const [a, b] of rows) rays.push([b, -a], [-b, a]);
-  const positiveDot = (a, b, p) => {
-    const u = a * p[0],
-      v = b * p[1];
-    return u + v > 8 * Number.EPSILON * (Math.abs(u) + Math.abs(v));
-  };
-  for (const ray of rays) {
-    const scale = Math.max(...ray.map(Math.abs));
-    if (scale === 0) continue;
-    const dir = ray.map((v) => v / scale);
+    throw new Error("The LP requires finite coefficients.");
+  // Simplex columns represent nonnegative variables. For a variable that
+  // can be negative, add a second column so xᵢ = positiveᵢ − negativeᵢ.
+  const columns = [];
+  model.objective.forEach((_, i) => {
+    columns.push({ i, sign: 1 });
     if (
-      positiveDot(sign * model.objective[0], sign * model.objective[1], dir) &&
-      rows.every(([a, b]) => !positiveDot(a, b, dir))
+      model.bounds &&
+      !(model.bounds[i][0] !== null && model.bounds[i][0] >= 0)
     )
-      return { status: "unbounded" };
-  }
-  const point = points.reduce((best, p) =>
-    sign * dot(model.objective, p) > sign * dot(model.objective, best)
-      ? p
-      : best,
+      columns.push({ i, sign: -1 });
+  });
+  const width = columns.length + 1,
+    height = rows.length + 1;
+  const matrix = new Float64Array(width * height);
+  const variableAtPosition = Int32Array.from(
+    { length: width + height },
+    (_, i) => i,
   );
+  const tableau = {
+    width,
+    height,
+    matrix,
+    variableAtPosition,
+    positionOfVariable: variableAtPosition.slice(),
+  };
+  const objectiveScale = Math.max(...model.objective.map(Math.abs)) || 1;
+  columns.forEach(({ i, sign }, j) => {
+    matrix[j + 1] =
+      (orientation(model) * sign * model.objective[i]) / objectiveScale;
+  });
+  rows.forEach((row, r) => {
+    const offset = (r + 1) * width;
+    matrix[offset] = row[n];
+    columns.forEach(
+      ({ i, sign }, j) => (matrix[offset + j + 1] = sign * row[i]),
+    );
+  });
+  const [status] = phase1(tableau, {
+    precision: 1e-12,
+    maxPivots: 8192,
+    checkCycles: false,
+  });
+  if (status === "infeasible" || status === "unbounded") return { status };
+  if (status !== "optimal") throw new Error("Simplex reached its pivot limit.");
+  const point = Array(n).fill(0);
+  columns.forEach(({ i, sign }, j) => {
+    const row = tableau.positionOfVariable[j + 1] - width;
+    if (row >= 0) point[i] += sign * matrix[row * width];
+  });
   const bound = dot(model.objective, point);
-  if (!Number.isFinite(bound))
-    throw new Error("Numerical overflow in objective.");
-  return { status: "optimal", point, bound };
+  if (!Number.isFinite(bound) || !feasible(point, rows))
+    throw new Error("The relaxation failed its numerical checks.");
+  return { status, point, bound };
 }
 
 function pending(id, parent, cuts) {
@@ -185,7 +189,7 @@ export class Search {
       if (
         node.lp.status === "optimal" &&
         (!Number.isFinite(node.lp.bound) ||
-          node.lp.point?.length !== 2 ||
+          node.lp.point?.length !== this.model.objective.length ||
           !node.lp.point.every(Number.isFinite))
       )
         throw new Error("Invalid LP solution.");
@@ -215,7 +219,7 @@ export class Search {
             ". " +
             (f.length
               ? "Fractional variables: " + f.map(variable).join(", ") + "."
-              : "Both coordinates are integers."),
+              : "All variable values are integers."),
         );
       }
     } catch (error) {

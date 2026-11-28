@@ -249,3 +249,93 @@ test("custom models match exhaustive enumeration across both senses and all rela
     );
   }
 });
+
+test("third-variable branching preserves earlier coordinates and proves the optimum", () => {
+  const model = {
+    sense: "max",
+    objective: [1, 2, 5],
+    bounds: [
+      [1, 1],
+      [2, 2],
+      [null, null],
+    ],
+    constraints: [[0, 0, 2, 3, "≤"]],
+  };
+  const s = run(model);
+  assert.deepEqual(s.nodes[0].lp.point, [1, 2, 1.5]);
+  assert.deepEqual(s.nodes[1].cuts, [{ index: 2, op: "≤", value: 1 }]);
+  assert.deepEqual(s.nodes[2].cuts, [{ index: 2, op: "≥", value: 2 }]);
+  assert.deepEqual(s.incumbent.point, [1, 2, 1]);
+  assert.equal(s.incumbent.value, 10);
+  assert.equal(s.nodes[2].status, "infeasible");
+});
+
+test("three-variable integer models agree with enumeration for both objective senses", () => {
+  let state = 783;
+  function random(lo, hi) {
+    state = (1664525 * state + 1013904223) >>> 0;
+    return lo + (state % (hi - lo + 1));
+  }
+  for (let sample = 0; sample < 100; sample++) {
+    const objective = Array.from({ length: 3 }, () => random(-3, 3));
+    const constraints = Array.from({ length: 3 }, () => [
+      random(-3, 3),
+      random(-3, 3),
+      random(-3, 3),
+      random(-5, 6),
+      ["≤", "≥", "="][random(0, 2)],
+    ]);
+    const model = {
+      sense: sample % 2 ? "max" : "min",
+      objective,
+      constraints,
+      bounds: [
+        [-2.5, 2],
+        [-2, 2.5],
+        [-2, 2],
+      ],
+    };
+    const values = [];
+    for (let x = -2; x <= 2; x++)
+      for (let y = -2; y <= 2; y++)
+        for (let z = -2; z <= 2; z++) {
+          if (
+            constraints.every(([a, b, c, rhs, op]) => {
+              const v = a * x + b * y + c * z;
+              return op === "=" ? v === rhs : op === "≤" ? v <= rhs : v >= rhs;
+            })
+          )
+            values.push(objective[0] * x + objective[1] * y + objective[2] * z);
+        }
+    const s = run(model);
+    assert.equal(s.phase, "complete");
+    assert.ok(
+      (s.incumbent?.value ?? null) ===
+        (values.length
+          ? (model.sense === "min" ? Math.min : Math.max)(...values)
+          : null),
+      JSON.stringify(model),
+    );
+  }
+});
+
+test("one and twelve dimensions, signed free variables and unbounded later coordinates", () => {
+  assert.equal(
+    run({
+      objective: [-1],
+      constraints: [[1, -3.5, "≥"]],
+      bounds: [[null, null]],
+    }).incumbent.value,
+    3,
+  );
+  const objective = Array(12).fill(1);
+  const model = {
+    sense: "min",
+    objective,
+    constraints: [],
+    bounds: objective.map(() => [-2, 2]),
+  };
+  assert.deepEqual(run(model).incumbent.point, Array(12).fill(-2));
+  model.bounds[11] = [null, 0];
+  assert.equal(relaxation(model).status, "unbounded");
+});

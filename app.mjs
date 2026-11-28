@@ -7,10 +7,10 @@ import {
   number,
   variable,
   branchText,
-} from "./solver.mjs?v=2";
+} from "./solver.mjs?v=3";
 
-import { connectEditor } from "./editor.mjs?v=2";
-import { drawPlot } from "./plot.mjs?v=2";
+import { connectEditor } from "./editor.mjs?v=3";
+import { drawPlot } from "./plot.mjs?v=3";
 
 const byId = (id) => document.getElementById(id);
 const drawings = {
@@ -78,8 +78,15 @@ function drawModel(model) {
   byId("objective").textContent = "z = " + expression(model.objective);
   const equations = byId("equations");
   equations.replaceChildren();
+  const count = model.objective.length;
+  const names = model.objective.map((_, i) => variable(i)).join(", ");
   const lines = model.constraints.map(
-    ([a, b, c, op = "≤"]) => expression([a, b]) + " " + op + " " + c,
+    (row) =>
+      expression(row.slice(0, count)) +
+      " " +
+      (row[count + 1] ?? "≤") +
+      " " +
+      row[count],
   );
   const bounds = model.bounds.map(([lo, hi], i) => {
     const v = variable(i);
@@ -89,14 +96,17 @@ function drawModel(model) {
     return lo + " ≤ " + v + " ≤ " + hi;
   });
   if (model.bounds.every(([lo, hi]) => lo === 0 && hi === null))
-    lines.push("x₁, x₂ ≥ 0");
+    lines.push(names + " ≥ 0");
   else lines.push(...bounds);
-  lines.push("x₁, x₂ ∈ ℤ");
+  lines.push(names + " ∈ ℤ");
   for (const line of lines) {
     const item = document.createElement("div");
     item.textContent = line;
     equations.append(item);
   }
+  const formulation = document.querySelector(".formulation");
+  formulation.classList.toggle("without-plot", count !== 2);
+  if (count !== 2) return;
   try {
     drawPlot(model);
   } catch {

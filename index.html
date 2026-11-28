@@ -7,11 +7,11 @@
     <title>Branch &amp; Bound · Optimization Lab</title>
     <meta
       name="description"
-      content="Step through a two-variable integer program, inspect each LP relaxation, and follow the proof of optimality."
+      content="Step through an integer program, inspect each LP relaxation, and follow the proof of optimality."
     />
     <link rel="icon" href="./mark.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./style.css?v=2" />
-    <script type="module" src="./app.mjs?v=2"></script>
+    <link rel="stylesheet" href="./style.css?v=3" />
+    <script type="module" src="./app.mjs?v=3"></script>
   </head>
   <body>
     <a class="skip" href="#workspace">Skip to solver</a>
@@ -62,8 +62,8 @@
             </div>
           </div>
           <p class="lp-note">
-            <span data-icon="info"></span>The LP relaxation lets both variables
-            take fractional values.
+            <span data-icon="info"></span>The LP relaxation lets integer
+            variables take fractional values.
           </p>
         </div>
         <figure>
@@ -87,63 +87,39 @@
             <button type="button" id="cancel-edit">Cancel</button>
           </div>
           <fieldset>
-            <legend>Objective</legend>
-            <div class="objective-fields">
-              <label
-                >Direction<select id="sense">
-                  <option value="max">Maximize</option>
-                  <option value="min">Minimize</option>
-                </select></label
-              >
-              <label
-                >x₁ coefficient<input id="c1" type="number" step="any" required
-              /></label>
-              <label
-                >x₂ coefficient<input id="c2" type="number" step="any" required
-              /></label>
+            <legend>Objective and variables</legend>
+            <label class="direction"
+              >Direction<select id="sense">
+                <option value="max">Maximize</option>
+                <option value="min">Minimize</option>
+              </select></label
+            >
+            <p>
+              All variables are integers. Leave a bound blank for no limit in
+              that direction.
+            </p>
+            <table class="variable-table">
+              <thead>
+                <tr>
+                  <th scope="col">Variable</th>
+                  <th scope="col">Coefficient</th>
+                  <th scope="col">Lower</th>
+                  <th scope="col">Upper</th>
+                </tr>
+              </thead>
+              <tbody id="variables"></tbody>
+            </table>
+            <div class="variable-actions">
+              <button type="button" id="add-variable">Add variable</button>
+              <button type="button" id="remove-variable">
+                Remove last variable
+              </button>
             </div>
           </fieldset>
           <fieldset>
             <legend>Constraints</legend>
             <div id="constraint-fields"></div>
             <button type="button" id="add-row">Add constraint</button>
-          </fieldset>
-          <fieldset>
-            <legend>Variable bounds</legend>
-            <p>
-              Both variables are integers. Leave a bound blank for no limit in
-              that direction.
-            </p>
-            <div class="bound-fields">
-              <label
-                >x₁ lower<input
-                  id="lo1"
-                  type="number"
-                  step="any"
-                  placeholder="−∞"
-              /></label>
-              <label
-                >x₁ upper<input
-                  id="hi1"
-                  type="number"
-                  step="any"
-                  placeholder="+∞"
-              /></label>
-              <label
-                >x₂ lower<input
-                  id="lo2"
-                  type="number"
-                  step="any"
-                  placeholder="−∞"
-              /></label>
-              <label
-                >x₂ upper<input
-                  id="hi2"
-                  type="number"
-                  step="any"
-                  placeholder="+∞"
-              /></label>
-            </div>
           </fieldset>
           <p id="editor-error" role="alert"></p>
           <div class="editor-actions">
@@ -163,7 +139,7 @@
               <p>Visit nodes breadth-first, in creation order.</p>
               <b>Branching</b>
               <p>
-                Split the first fractional variable in x₁, x₂ order. Visit the
+                Split the fractional variable with the lowest index. Visit the
                 floor branch first.
               </p>
               <b>Pruning &amp; tolerance</b>

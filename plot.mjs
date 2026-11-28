@@ -1,4 +1,28 @@
-import { candidates, rowsFor, vertices, feasible } from "./solver.mjs?v=2";
+import { EPS, rowsFor, feasible } from "./solver.mjs?v=3";
+
+function vertices(rows, boundaries = rows) {
+  const points = [];
+  for (const [i, [a, b, c]] of boundaries.entries()) {
+    for (const [d, e, f] of boundaries.slice(i + 1)) {
+      const det = a * e - b * d;
+      if (det === 0) continue;
+      const point = [(c * e - b * f) / det, (a * f - c * d) / det];
+      if (!point.every(Number.isFinite))
+        throw new Error("Numerical overflow in LP intersection.");
+      if (
+        feasible(point, rows) &&
+        !points.some((p) => p.every((v, j) => Math.abs(v - point[j]) <= EPS))
+      )
+        points.push(point);
+    }
+  }
+  return points;
+}
+
+// Intersect with the coordinate axes to obtain representatives for feasible sets
+// without corners (a line, strip, half-plane, or the entire plane). These axes
+// generate candidates only; they never constrain the problem.
+const candidates = (rows) => vertices(rows, [...rows, [1, 0, 0], [0, 1, 0]]);
 
 // A display window only. Its four boundaries never enter a node's relaxation.
 function axis(values) {
@@ -13,7 +37,11 @@ function axis(values) {
     max: Math.ceil((high + padding) / step) * step,
     step,
   };
-  if (!Number.isFinite(range.max-range.min) || range.max <= range.min || !Number.isFinite(step)) {
+  if (
+    !Number.isFinite(range.max - range.min) ||
+    range.max <= range.min ||
+    !Number.isFinite(step)
+  ) {
     throw new Error("Plot scale exceeds floating-point precision.");
   }
   return range;
@@ -79,7 +107,7 @@ export function drawPlot(model) {
   if (x.min <= 0 && x.max >= 0) line(X(0), 18, X(0), 143, "#aec4a9");
   if (y.min <= 0 && y.max >= 0) line(38, Y(0), 238, Y(0), "#aec4a9");
   rows.forEach(([a, b, c], i) => {
-    if (a===0 && b===0) return;
+    if (a === 0 && b === 0) return;
     const endpoints = vertices(box, [[a, b, c], ...box]).filter(
       (p) => Math.abs(a * p[0] + b * p[1] - c) < 1e-7,
     );
@@ -94,8 +122,8 @@ export function drawPlot(model) {
       );
   });
   if (polygon.length === 2) {
-    const [p,q] = polygon;
-    line(X(p[0]),Y(p[1]),X(q[0]),Y(q[1]),"#badb91",4);
+    const [p, q] = polygon;
+    line(X(p[0]), Y(p[1]), X(q[0]), Y(q[1]), "#badb91", 4);
   } else if (polygon.length === 1) {
     const [p] = polygon;
     svg += `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3.5" fill="#badb91"/>`;
