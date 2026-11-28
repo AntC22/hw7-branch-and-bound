@@ -1,4 +1,5 @@
-import { EPS, rowsFor, feasible } from "./solver.mjs?v=3";
+import { mathSVG } from "./notation.mjs?v=4";
+import { EPS, rowsFor, feasible } from "./solver.mjs?v=4";
 
 function vertices(rows, boundaries = rows) {
   const points = [];
@@ -87,7 +88,7 @@ export function drawPlot(model) {
     svg += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${width}"/>`;
   }
   function text(x, y, value, anchor = "middle") {
-    svg += `<text x="${x}" y="${y}" fill="#e1eedb" text-anchor="${anchor}" font-family="sans-serif" font-size="10">${value}</text>`;
+    svg += `<text x="${x}" y="${y}" fill="#e1eedb" text-anchor="${anchor}" font-family="sans-serif" font-size="10">${mathSVG(value)}</text>`;
   }
   for (let i = 0; i <= Math.round((x.max - x.min) / x.step); i++) {
     const v = x.min + i * x.step;

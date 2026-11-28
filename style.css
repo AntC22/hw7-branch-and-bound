@@ -194,7 +194,7 @@ h3 {
   font-size: 1.28rem;
   line-height: 1.35;
 }
-.equations span {
+.equations > span {
   font-size: 1.08rem;
 }
 .lp-note {
@@ -631,7 +631,7 @@ footer .shell {
   .equations {
     font-size: 1.1rem;
   }
-  .equations span {
+  .equations > span {
     font-size: 0.93rem;
   }
   .objective {
@@ -866,4 +866,15 @@ footer .shell {
   #edit {
     padding: 5px 8px;
   }
+}
+
+.indexed-variable {
+  display: inline-block;
+  white-space: nowrap;
+}
+.indexed-variable sub {
+  font-size: 68%;
+  line-height: 0;
+  font-style: normal;
+  vertical-align: -0.35em;
 }

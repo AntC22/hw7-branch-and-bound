@@ -1,4 +1,5 @@
-import { assignment, variable } from "./solver.mjs?v=3";
+import { mathHTML } from "./notation.mjs?v=4";
+import { assignment, variable } from "./solver.mjs?v=4";
 
 const id = (name) => document.getElementById(name);
 const list = id("constraint-fields");
@@ -18,7 +19,7 @@ function numberField(name, value, placeholder) {
 
 function addCoefficient(group, i, value) {
   const label = document.createElement("label");
-  label.textContent = variable(i);
+  label.innerHTML = mathHTML(variable(i));
   label.append(numberField(variable(i) + " constraint coefficient", value));
   group.append(label);
 }
@@ -29,7 +30,7 @@ function addVariable(coefficient = 0, bounds = [0, null]) {
   const row = variables.insertRow();
   const heading = document.createElement("th");
   heading.scope = "row";
-  heading.textContent = name;
+  heading.innerHTML = mathHTML(name);
   row.append(heading);
   const input = numberField(name + " objective coefficient", coefficient);
   row.insertCell().append(input);
@@ -125,7 +126,7 @@ export function connectEditor(current, pause, apply) {
       dialog.close();
       id("next").focus();
     } catch (error) {
-      id("editor-error").textContent = error.message;
+      id("editor-error").innerHTML = mathHTML(error.message);
     }
   };
 }

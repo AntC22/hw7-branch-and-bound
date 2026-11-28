@@ -1,3 +1,4 @@
+import { mathHTML, mathSVG } from "./notation.mjs?v=4";
 import {
   Search,
   assignment,
@@ -7,10 +8,10 @@ import {
   number,
   variable,
   branchText,
-} from "./solver.mjs?v=3";
+} from "./solver.mjs?v=4";
 
-import { connectEditor } from "./editor.mjs?v=3";
-import { drawPlot } from "./plot.mjs?v=3";
+import { connectEditor } from "./editor.mjs?v=4";
+import { drawPlot } from "./plot.mjs?v=4";
 
 const byId = (id) => document.getElementById(id);
 const drawings = {
@@ -75,7 +76,7 @@ function expression(coefficients) {
 function drawModel(model) {
   byId("objective-sense").textContent =
     model.sense === "min" ? "Minimize" : "Maximize";
-  byId("objective").textContent = "z = " + expression(model.objective);
+  byId("objective").innerHTML = mathHTML("z = " + expression(model.objective));
   const equations = byId("equations");
   equations.replaceChildren();
   const count = model.objective.length;
@@ -101,7 +102,7 @@ function drawModel(model) {
   lines.push(names + " ∈ ℤ");
   for (const line of lines) {
     const item = document.createElement("div");
-    item.textContent = line;
+    item.innerHTML = mathHTML(line);
     equations.append(item);
   }
   const formulation = document.querySelector(".formulation");
@@ -172,7 +173,7 @@ function drawTree(follow = false) {
       '" y="' +
       (c.y - 9) +
       '" text-anchor="middle" font-size="14" fill="#2d4b34">' +
-      branchText(node.cuts.at(-1)) +
+      mathSVG(branchText(node.cuts.at(-1))) +
       "</text>"
     );
   });
@@ -263,14 +264,14 @@ function drawDetail() {
     rows
       .map(
         ([key, value]) =>
-          "<div><dt>" + key + "</dt><dd>" + value + "</dd></div>",
+          "<div><dt>" + key + "</dt><dd>" + mathHTML(value) + "</dd></div>",
       )
       .join("") +
     "</dl><p>" +
-    n.reason +
+    mathHTML(n.reason) +
     "</p>" +
     '<div class="constraints"><b>Inherited branch constraints</b><p>' +
-    (n.cuts.map(branchText).join(" · ") || "None at the root.") +
+    mathHTML(n.cuts.map(branchText).join(" · ") || "None at the root.") +
     "</p></div>";
 }
 
@@ -311,10 +312,10 @@ function render(follow = false) {
             "<li><span>" +
             String(i + 1).padStart(2, "0") +
             "</span><div><b>" +
-            e.title +
+            mathHTML(e.title) +
             (e.node === null ? "" : " · Node " + e.node) +
             "</b><p>" +
-            e.message +
+            mathHTML(e.message) +
             "</p></div></li>",
         )
         .reverse()
@@ -332,7 +333,7 @@ function render(follow = false) {
           number(inc.value)
         : last.title) +
       "</strong><p>" +
-      last.message +
+      mathHTML(last.message) +
       " Explored nodes (completed LP solves): " +
       search.solved +
       ".</p>";

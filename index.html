@@ -10,8 +10,8 @@
       content="Step through an integer program, inspect each LP relaxation, and follow the proof of optimality."
     />
     <link rel="icon" href="./mark.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./style.css?v=3" />
-    <script type="module" src="./app.mjs?v=3"></script>
+    <link rel="stylesheet" href="./style.css?v=4" />
+    <script type="module" src="./app.mjs?v=4"></script>
   </head>
   <body>
     <a class="skip" href="#workspace">Skip to solver</a>
@@ -50,13 +50,13 @@
           <div class="formula-grid">
             <div>
               <div class="cap" id="objective-sense">Maximize</div>
-              <div class="objective math" id="objective">z = 8x₁ + 11x₂</div>
+              <div class="objective math" id="objective">z = 8<span class="indexed-variable">x<sub>1</sub></span> + 11<span class="indexed-variable">x<sub>2</sub></span></div>
             </div>
             <div>
               <div class="cap">Subject to</div>
               <div class="equations math" id="equations">
-                5x₁ + 7x₂ ≤ 40<br />4x₁ + 2x₂ ≤ 24<br /><span
-                  >x₁, x₂ ≥ 0, &nbsp; x₁, x₂ ∈ ℤ</span
+                5<span class="indexed-variable">x<sub>1</sub></span> + 7<span class="indexed-variable">x<sub>2</sub></span> ≤ 40<br />4<span class="indexed-variable">x<sub>1</sub></span> + 2<span class="indexed-variable">x<sub>2</sub></span> ≤ 24<br /><span
+                  ><span class="indexed-variable">x<sub>1</sub></span>, <span class="indexed-variable">x<sub>2</sub></span> ≥ 0, &nbsp; <span class="indexed-variable">x<sub>1</sub></span>, <span class="indexed-variable">x<sub>2</sub></span> ∈ ℤ</span
                 >
               </div>
             </div>
